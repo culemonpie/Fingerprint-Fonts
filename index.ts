@@ -6,7 +6,7 @@ import { stat } from "fs/promises";
 import path from "path";
 
 // Configuration
-const SOURCE_DIRECTORY = "/Volumes/DESIGN/Jing Mac backup";
+const SOURCE_DIRECTORY = "/Volumes/FONT";
 const TARGET_DIRECTORY = "./jerrylum-fonts-collection";
 const DATABASE_PATH = "./fonts.db";
 const LOG_PATH = "./font-collection.log";

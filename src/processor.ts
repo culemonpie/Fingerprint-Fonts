@@ -11,6 +11,11 @@ export interface ProcessingResult {
   duplicates: number;
 }
 
+export interface FontProcessResult {
+  status: 'processed' | 'skipped' | 'duplicate' | 'error';
+  filename?: string;
+}
+
 export class FontProcessor {
   private logger: Logger;
   private db: FontDatabase;
@@ -32,7 +37,7 @@ export class FontProcessor {
     }
   }
 
-  async processFont(fontPath: string): Promise<string | null> {
+  async processFont(fontPath: string): Promise<'processed' | 'skipped' | 'duplicate' | 'error'> {
     const filename = path.basename(fontPath);
     const sanitizedFilename = sanitizeFilename(filename);
 
@@ -40,7 +45,7 @@ export class FontProcessor {
       // Check if we already processed this file by path
       if (this.db.fontExistsByPath(fontPath)) {
         await this.logger.info(`⏭️  Already processed: ${filename}`);
-        return null;
+        return 'skipped';
       }
 
       // Step 1: Obtain file buffer and calculate checksum
@@ -54,7 +59,7 @@ export class FontProcessor {
       // Step 2: Check if font with this checksum already exists
       if (this.db.fontExistsByChecksum(checksum)) {
         await this.logger.info(`🔄 Duplicate found (checksum match): ${filename}`);
-        return null;
+        return 'duplicate';
       }
 
       // Step 3: Determine target filename, handle filename collisions
@@ -88,69 +93,25 @@ export class FontProcessor {
         await this.logger.info(`   Original: ${fontPath}`);
         await this.logger.info(`   Checksum: ${checksum.substring(0, 16)}...`);
         
-        return targetFilename;
+        return 'processed';
       } else {
         await this.logger.warn(`⚠️  Database insert failed for ${filename} (race condition) - removing copy`);
         
         // Clean up target file since we couldn't insert it
         await unlink(targetFilePath).catch(() => {});
         
-        return null;
+        return 'error';
       }
 
     } catch (error) {
       await this.logger.error(`❌ Error processing ${filename}: ${error}`);
-      return null;
+      
+      // Clean up target file if it exists
+      const targetFilePath = path.join(this.targetDirectory, sanitizedFilename);
+      await unlink(targetFilePath).catch(() => {});
+      
+      return 'error';
     }
-  }
-
-  async processFontBatch(fontPaths: string[], batchSize: number = 10): Promise<ProcessingResult> {
-    const result: ProcessingResult = {
-      processed: 0,
-      skipped: 0,
-      errors: 0,
-      duplicates: 0
-    };
-
-    await this.logger.info(`📦 Starting batch processing of ${fontPaths.length} fonts (batch size: ${batchSize})`);
-
-    for (let i = 0; i < fontPaths.length; i += batchSize) {
-      const batch = fontPaths.slice(i, i + batchSize);
-      const batchPromises = batch.map(async (fontPath) => {
-        return await this.processFont(fontPath);
-      });
-
-      const batchResults = await Promise.all(batchPromises);
-
-      // Update counters based on return values
-      for (const batchResult of batchResults) {
-        if (batchResult === null) {
-          // null means skipped, duplicate, or error (we can't distinguish, so count as skipped)
-          result.skipped++;
-        } else {
-          // string means successfully processed
-          result.processed++;
-        }
-      }
-
-      // Log progress
-      const totalProcessed = i + batch.length;
-      const percentComplete = ((totalProcessed / fontPaths.length) * 100).toFixed(1);
-      await this.logger.progress(
-        `📊 Progress: ${totalProcessed}/${fontPaths.length} (${percentComplete}%) | ` +
-        `✅ ${result.processed} processed | ⏭️ ${result.skipped} skipped`
-      );
-
-      // Small delay between batches to prevent overwhelming the system
-      if (i + batchSize < fontPaths.length) {
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-    }
-
-    await this.logger.success(`🎉 Batch processing complete!`);
-    await this.logger.info(`📈 Final stats: ${result.processed} processed, ${result.skipped} skipped`);
-
-    return result;
   }
 
   async getTargetDirectoryInfo(): Promise<{ exists: boolean; count: number }> {
