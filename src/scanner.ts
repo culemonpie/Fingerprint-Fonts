@@ -4,12 +4,14 @@ import { isFontFile } from "./utils.js";
 import { Logger } from "./logger.js";
 import { FontDatabase } from "./database.js";
 
-export interface ScanResult {
-  totalDirectories: number;
-  totalFontFiles: number;
-  processedFiles: number;
-  skippedFiles: number;
-  errorFiles: number;
+
+
+export interface DirectoryScanProgress {
+  currentDirectory: string;
+  processedDirectories: number;
+  totalDirectoriesFound: number;
+  queueLength: number;
+  fontFilesFound: number;
 }
 
 export class FontScanner {
@@ -26,120 +28,110 @@ export class FontScanner {
     this.db = db;
   }
 
-  async scanDirectory(directoryPath: string): Promise<string[]> {
-    const fontFiles: string[] = [];
-    
-    try {
-      const items = await readdir(directoryPath);
-      
-      for (const item of items) {
-        if (this.shouldStop) break;
-        
-        const fullPath = path.join(directoryPath, item);
-        
-        try {
-          const stats = await stat(fullPath);
+
+
+
+
+
+
+  /**
+   * Pure streaming scanner - yields font files one by one as they're found
+   * No pre-scanning, no arrays, no memory accumulation - just pure streaming
+   * This is the ONLY scanning method needed for the streaming approach
+   */
+  async* scanDirectoryStream(basePath: string, skipDirs: string[]): AsyncGenerator<{ fontFile: string; progress: DirectoryScanProgress }, void, unknown> {
+    const directoryQueue: string[] = [basePath];
+    let processedDirectories = 0;
+    let totalDirectoriesFound = 1;
+    let totalFontFilesFound = 0;
+
+    await this.logger.info("🚀 Starting pure streaming scan (no pre-scanning, immediate processing)");
+
+    while (directoryQueue.length > 0 && !this.shouldStop) {
+      const currentDir = directoryQueue.shift()!;
+      processedDirectories++;
+
+      // Check if this directory was already completed (but never skip the root directory)
+      if (currentDir !== basePath && skipDirs.includes(currentDir)) {
+        await this.logger.info(`⏭️  Skipping already completed directory (${processedDirectories}/${totalDirectoriesFound}): ${path.basename(currentDir)}`);
+        continue;
+      }
+
+      // Progress update every 10 directories
+      if (processedDirectories % 10 === 0) {
+        await this.logger.progress(`📂 Processing directories: ${processedDirectories}/${totalDirectoriesFound} (queue: ${directoryQueue.length})`);
+      }
+
+      // Mark directory as in progress
+      this.db.updateProgress(currentDir, 'in_progress');
+
+      try {
+        const items = await readdir(currentDir);
+        const subdirectories: string[] = [];
+        const fontFilesInDir: string[] = [];
+
+        // Process all items in current directory
+        for (const item of items) {
+          if (this.shouldStop) break;
+
+          const fullPath = path.join(currentDir, item);
+
+          try {
+            const stats = await stat(fullPath);
+
+            if (stats.isDirectory()) {
+              if (!item.startsWith('.') && !this.isSystemDirectory(item)) {
+                subdirectories.push(fullPath);
+              }
+            } else if (stats.isFile() && isFontFile(fullPath)) {
+              fontFilesInDir.push(fullPath);
+            }
+          } catch (error) {
+            await this.logger.warn(`Cannot access ${fullPath}: ${error}`);
+          }
+        }
+
+        // Add subdirectories to queue
+        if (subdirectories.length > 0) {
+          directoryQueue.push(...subdirectories);
+          totalDirectoriesFound += subdirectories.length;
           
-          if (stats.isDirectory()) {
-            // Skip hidden directories and system directories
-            if (!item.startsWith('.') && !this.isSystemDirectory(item)) {
-              const subFiles = await this.scanDirectory(fullPath);
-              fontFiles.push(...subFiles);
-            }
-          } else if (stats.isFile() && isFontFile(fullPath)) {
-            fontFiles.push(fullPath);
+          // Log discovery of subdirectories
+          if (subdirectories.length > 5) {
+            await this.logger.info(`📁 Found ${subdirectories.length} subdirectories in ${path.basename(currentDir)} (total queue: ${directoryQueue.length})`);
           }
-        } catch (error) {
-          await this.logger.warn(`Cannot access ${fullPath}: ${error}`);
         }
-      }
-      
-      // Mark this directory as completed
-      this.db.updateProgress(directoryPath, 'completed');
-      
-    } catch (error) {
-      await this.logger.error(`Failed to scan directory ${directoryPath}: ${error}`);
-      this.db.updateProgress(directoryPath, 'error');
-    }
-    
-    return fontFiles;
-  }
 
-  async resumableScan(): Promise<ScanResult> {
-    const result: ScanResult = {
-      totalDirectories: 0,
-      totalFontFiles: 0,
-      processedFiles: 0,
-      skippedFiles: 0,
-      errorFiles: 0
-    };
+        // Yield font files as they're found (streaming!)
+        for (const fontFile of fontFilesInDir) {
+          totalFontFilesFound++;
+          
+          const progress: DirectoryScanProgress = {
+            currentDirectory: currentDir,
+            processedDirectories,
+            totalDirectoriesFound,
+            queueLength: directoryQueue.length,
+            fontFilesFound: totalFontFilesFound
+          };
 
-    await this.logger.info(`Starting resumable scan of ${this.basePath}`);
-
-    // Check if we have any completed directories to skip
-    const completedDirectories = this.db.getCompletedDirectories();
-    await this.logger.info(`Found ${completedDirectories.length} previously completed directories`);
-
-    // Reset any in-progress directories (they might have been interrupted)
-    const inProgressDirs = this.db.getInProgressDirectories();
-    for (const dir of inProgressDirs) {
-      this.db.updateProgress(dir, 'error');
-    }
-
-    // Start scanning
-    const allFontFiles = await this.scanDirectoryRecursive(this.basePath, completedDirectories);
-    result.totalFontFiles = allFontFiles.length;
-
-    await this.logger.info(`Found ${allFontFiles.length} font files to process`);
-
-    return result;
-  }
-
-  private async scanDirectoryRecursive(dirPath: string, skipDirs: string[]): Promise<string[]> {
-    // Check if this directory was already completed
-    if (skipDirs.includes(dirPath)) {
-      await this.logger.info(`Skipping already completed directory: ${dirPath}`);
-      return [];
-    }
-
-    // Mark directory as in progress
-    this.db.updateProgress(dirPath, 'in_progress');
-
-    const fontFiles: string[] = [];
-
-    try {
-      const items = await readdir(dirPath);
-
-      for (const item of items) {
-        if (this.shouldStop) break;
-
-        const fullPath = path.join(dirPath, item);
-
-        try {
-          const stats = await stat(fullPath);
-
-          if (stats.isDirectory()) {
-            if (!item.startsWith('.') && !this.isSystemDirectory(item)) {
-              const subFiles = await this.scanDirectoryRecursive(fullPath, skipDirs);
-              fontFiles.push(...subFiles);
-            }
-          } else if (stats.isFile() && isFontFile(fullPath)) {
-            fontFiles.push(fullPath);
-          }
-        } catch (error) {
-          await this.logger.warn(`Cannot access ${fullPath}: ${error}`);
+          yield { fontFile, progress };
         }
+
+        // Log font files found in this directory
+        if (fontFilesInDir.length > 0) {
+          await this.logger.info(`🎨 Found ${fontFilesInDir.length} font(s) in ${path.basename(currentDir)}: ${fontFilesInDir.map(f => path.basename(f)).slice(0, 3).join(', ')}${fontFilesInDir.length > 3 ? '...' : ''}`);
+        }
+
+        // Mark directory as completed
+        this.db.updateProgress(currentDir, 'completed');
+
+      } catch (error) {
+        await this.logger.error(`Failed to scan directory ${currentDir}: ${error}`);
+        this.db.updateProgress(currentDir, 'error');
       }
-
-      // Mark directory as completed
-      this.db.updateProgress(dirPath, 'completed');
-
-    } catch (error) {
-      await this.logger.error(`Failed to scan directory ${dirPath}: ${error}`);
-      this.db.updateProgress(dirPath, 'error');
     }
 
-    return fontFiles;
+    await this.logger.success(`🏁 Streaming scan complete: processed ${processedDirectories} directories, found ${totalFontFilesFound} font files`);
   }
 
   private isSystemDirectory(dirname: string): boolean {
@@ -164,37 +156,58 @@ export class FontScanner {
     this.shouldStop = true;
   }
 
-  async getDirectoryStats(dirPath: string): Promise<{ totalDirs: number; totalFiles: number }> {
+  async getDirectoryStats(dirPath: string, maxDepth: number = 3): Promise<{ totalDirs: number; totalFiles: number; estimated: boolean }> {
     let totalDirs = 0;
     let totalFiles = 0;
+    let estimated = false;
 
-    try {
-      const items = await readdir(dirPath);
-
-      for (const item of items) {
-        const fullPath = path.join(dirPath, item);
-
-        try {
-          const stats = await stat(fullPath);
-
-          if (stats.isDirectory()) {
-            if (!item.startsWith('.') && !this.isSystemDirectory(item)) {
-              totalDirs++;
-              const subStats = await this.getDirectoryStats(fullPath);
-              totalDirs += subStats.totalDirs;
-              totalFiles += subStats.totalFiles;
-            }
-          } else if (stats.isFile() && isFontFile(fullPath)) {
-            totalFiles++;
-          }
-        } catch (error) {
-          // Skip inaccessible files/directories
-        }
+    const scanLevel = async (currentPath: string, depth: number): Promise<void> => {
+      if (depth > maxDepth) {
+        estimated = true;
+        return;
       }
-    } catch (error) {
-      // Skip inaccessible directories
-    }
 
-    return { totalDirs, totalFiles };
+      try {
+        const items = await readdir(currentPath);
+        const directories: string[] = [];
+        
+        // First pass: count files and collect directories
+        for (const item of items) {
+          const fullPath = path.join(currentPath, item);
+
+          try {
+            const stats = await stat(fullPath);
+
+            if (stats.isDirectory()) {
+              if (!item.startsWith('.') && !this.isSystemDirectory(item)) {
+                totalDirs++;
+                directories.push(fullPath);
+              }
+            } else if (stats.isFile() && isFontFile(fullPath)) {
+              totalFiles++;
+            }
+          } catch (error) {
+            // Skip inaccessible files/directories
+          }
+        }
+
+        // Second pass: recursively scan directories (limited by depth)
+        if (depth < maxDepth) {
+          for (const dir of directories) {
+            await scanLevel(dir, depth + 1);
+          }
+        } else if (directories.length > 0) {
+          // At max depth, estimate remaining directories
+          estimated = true;
+          totalDirs += directories.length * 2; // Conservative estimate
+        }
+
+      } catch (error) {
+        // Skip inaccessible directories
+      }
+    };
+
+    await scanLevel(dirPath, 0);
+    return { totalDirs, totalFiles, estimated };
   }
 }

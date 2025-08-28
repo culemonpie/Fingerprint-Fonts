@@ -66,6 +66,25 @@ export class FontCLI {
     console.log("✅ Scan progress has been reset. The next run will re-scan all directories.");
   }
 
+  async resetRootProgress(rootPath: string): Promise<void> {
+    console.log(`⚠️  Resetting progress for root directory: ${rootPath}`);
+    
+    // Get current progress to see what we're resetting
+    const completed = this.db.getCompletedDirectories();
+    const rootRelated = completed.filter(dir => dir === rootPath || dir.startsWith(rootPath + '/'));
+    
+    console.log(`Found ${rootRelated.length} directories to reset:`);
+    rootRelated.slice(0, 10).forEach(dir => console.log(`  - ${dir}`));
+    if (rootRelated.length > 10) {
+      console.log(`  ... and ${rootRelated.length - 10} more`);
+    }
+    
+    // For now, we'll do a full reset, but we could be more surgical here
+    this.db.resetProgress();
+    console.log("✅ Progress has been reset. The next run will re-scan all directories.");
+    console.log("💡 Note: This reset all progress to ensure proper resumability.");
+  }
+
   async findFont(searchTerm: string): Promise<void> {
     const fonts = this.db.getAllFonts();
     const matches = fonts.filter(font => 

@@ -11,6 +11,7 @@ const TARGET_DIRECTORY = "./jerrylum-fonts-collection";
 const DATABASE_PATH = "./fonts.db";
 const LOG_PATH = "./font-collection.log";
 const BATCH_SIZE = 5; // Process 5 files at a time to avoid overwhelming the system
+const SKIP_DIRECTORY_ANALYSIS = true; // Skip upfront directory analysis to start copying fonts immediately
 
 async function checkSourceDirectory(sourcePath: string): Promise<boolean> {
   try {
@@ -62,52 +63,90 @@ async function main() {
 
     await logger.info("\n" + "=".repeat(40) + " SCANNING PHASE " + "=".repeat(40));
 
-    // Get estimated directory stats (optional - for progress indication)
-    await logger.progress("📋 Analyzing directory structure...");
-    const directoryStats = await scanner.getDirectoryStats(SOURCE_DIRECTORY);
-    await logger.info(`📈 Found approximately ${directoryStats.totalDirs} directories and ${directoryStats.totalFiles} font files`);
-
-    // Start scanning for font files
-    const scanResult = await scanner.resumableScan();
-    
-    if (scanResult.totalFontFiles === 0) {
-      await logger.info("🎯 No font files found to process.");
-      await logger.info("Program completed successfully.");
-      return;
+    // Optionally analyze directory structure for progress indication
+    if (!SKIP_DIRECTORY_ANALYSIS) {
+      await logger.progress("📋 Analyzing directory structure...");
+      const directoryStats = await scanner.getDirectoryStats(SOURCE_DIRECTORY);
+      const estimatedText = directoryStats.estimated ? " (estimated)" : "";
+      await logger.info(`📈 Found approximately ${directoryStats.totalDirs} directories and ${directoryStats.totalFiles} font files${estimatedText}`);
+    } else {
+      await logger.info("⚡ Skipping directory analysis - starting font scan immediately for faster processing");
     }
 
-    await logger.info("\n" + "=".repeat(40) + " PROCESSING PHASE " + "=".repeat(40));
+    await logger.info("\n" + "=".repeat(40) + " STREAMING PROCESSING " + "=".repeat(40));
+    await logger.info("🚀 Using pure streaming approach: find → copy → checksum → decide (no pre-scanning)");
 
-    // Get all font files that need to be processed
-    await logger.progress("🔍 Getting list of font files to process...");
-    const allFontFiles = await scanner.scanDirectory(SOURCE_DIRECTORY);
-    const filteredFontFiles = allFontFiles.filter(file => 
-      !db.fontExistsByPath(file)
-    );
+    // Initialize counters for results
+    let totalProcessed = 0;
+    let totalSkipped = 0;
+    let totalDuplicates = 0;
+    let totalErrors = 0;
 
-    if (filteredFontFiles.length === 0) {
-      await logger.info("✅ All font files have already been processed!");
-      await logger.info(`📊 Total fonts in database: ${db.getFontCount()}`);
-      return;
+    // Get completed directories for resumability
+    const completedDirectories = db.getCompletedDirectories();
+    await logger.info(`Found ${completedDirectories.length} previously completed directories to skip`);
+
+    // Reset any in-progress directories (they might have been interrupted)
+    const inProgressDirs = db.getInProgressDirectories();
+    if (inProgressDirs.length > 0) {
+      await logger.info(`Resetting ${inProgressDirs.length} interrupted directories`);
+      for (const dir of inProgressDirs) {
+        db.updateProgress(dir, 'error');
+      }
     }
 
-    await logger.info(`📋 Found ${filteredFontFiles.length} new font files to process`);
+    // Stream process fonts as they're found
+    for await (const { fontFile, progress } of scanner.scanDirectoryStream(SOURCE_DIRECTORY, completedDirectories)) {
+      // Skip if we've already processed this exact file path
+      if (db.fontExistsByPath(fontFile)) {
+        totalSkipped++;
+        await logger.info(`⏭️  Already processed: ${path.basename(fontFile)}`);
+        continue;
+      }
 
-    // Process fonts in batches
-    const processingResult = await processor.processFontBatch(filteredFontFiles, BATCH_SIZE);
+      // Immediately process this font file
+      const result = await processor.processFont(fontFile);
+      
+      switch (result) {
+        case 'processed':
+          totalProcessed++;
+          break;
+        case 'skipped':
+          totalSkipped++;
+          break;
+        case 'duplicate':
+          totalDuplicates++;
+          break;
+        case 'error':
+          totalErrors++;
+          break;
+      }
+
+      // Show live progress every 10 files
+      const totalFiles = totalProcessed + totalSkipped + totalDuplicates + totalErrors;
+      if (totalFiles % 10 === 0) {
+        await logger.progress(
+          `📊 Live Progress: ${totalFiles} files | ✅ ${totalProcessed} processed | ⏭️ ${totalSkipped} skipped | ` +
+          `🔄 ${totalDuplicates} duplicates | ❌ ${totalErrors} errors | 📂 ${progress.processedDirectories}/${progress.totalDirectoriesFound} dirs`
+        );
+      }
+    }
+
+    // No scan results needed - we processed everything as we found it
+    await logger.info(`🏁 Streaming completed: processed all accessible font files`);
 
     await logger.info("\n" + "=".repeat(40) + " SUMMARY " + "=".repeat(40));
     await logger.success("🎉 Font collection program completed!");
-    await logger.info(`📊 Processing Summary:`);
-    await logger.info(`   ✅ Processed: ${processingResult.processed} fonts`);
-    await logger.info(`   ⏭️  Skipped: ${processingResult.skipped} fonts`);
-    await logger.info(`   🔄 Duplicates: ${processingResult.duplicates} fonts`);
-    await logger.info(`   ❌ Errors: ${processingResult.errors} fonts`);
+    await logger.info(`📊 Streaming Processing Summary:`);
+    await logger.info(`   ✅ Processed: ${totalProcessed} fonts`);
+    await logger.info(`   ⏭️  Skipped: ${totalSkipped} fonts`);
+    await logger.info(`   🔄 Duplicates: ${totalDuplicates} fonts`);
+    await logger.info(`   ❌ Errors: ${totalErrors} fonts`);
     await logger.info(`📈 Total fonts in database: ${db.getFontCount()}`);
     await logger.info(`📁 Fonts copied to: ${TARGET_DIRECTORY}`);
 
-    if (processingResult.errors > 0) {
-      await logger.warn(`⚠️  ${processingResult.errors} files had processing errors. Check the log for details.`);
+    if (totalErrors > 0) {
+      await logger.warn(`⚠️  ${totalErrors} files had processing errors. Check the log for details.`);
     }
 
   } catch (error) {

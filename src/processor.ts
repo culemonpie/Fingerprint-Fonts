@@ -35,13 +35,12 @@ export class FontProcessor {
   async processFont(fontPath: string): Promise<'processed' | 'skipped' | 'duplicate' | 'error'> {
     const filename = path.basename(fontPath);
     const sanitizedFilename = sanitizeFilename(filename);
-    const tempFilePath = path.join(this.tempDirectory, sanitizedFilename);
     const targetFilePath = path.join(this.targetDirectory, sanitizedFilename);
 
     try {
       // Check if we already processed this file by path
       if (this.db.fontExistsByPath(fontPath)) {
-        await this.logger.info(`⏭️  Skipping already processed file: ${filename}`);
+        await this.logger.info(`⏭️  Already processed: ${filename}`);
         return 'skipped';
       }
 
@@ -51,23 +50,22 @@ export class FontProcessor {
 
       await this.logger.progress(`🔄 Processing ${filename} (${fileSize})...`);
 
-      // Step 1: Copy to temp directory first
-      await copyFile(fontPath, tempFilePath);
+      // Step 1: Ensure target directory exists
+      await this.ensureDirectoryExists(this.targetDirectory);
 
-      // Step 2: Calculate checksum
-      const checksum = await calculateFileChecksum(tempFilePath);
+      // Step 2: Copy directly to target directory
+      await copyFile(fontPath, targetFilePath);
 
-      // Step 3: Check if font with this checksum already exists
+      // Step 3: Calculate checksum from target file
+      const checksum = await calculateFileChecksum(targetFilePath);
+
+      // Step 4: Check if font with this checksum already exists
       if (this.db.fontExistsByChecksum(checksum)) {
-        await this.logger.info(`🔄 Duplicate found (checksum match): ${filename} - skipping`);
-        // Clean up temp file
-        await unlink(tempFilePath).catch(() => {});
+        await this.logger.info(`🔄 Duplicate found (checksum match): ${filename} - removing copy`);
+        // Delete the target file since it's a duplicate
+        await unlink(targetFilePath).catch(() => {});
         return 'duplicate';
       }
-
-      // Step 4: Copy to target directory
-      await this.ensureDirectoryExists(this.targetDirectory);
-      await copyFile(tempFilePath, targetFilePath);
 
       // Step 5: Insert into database
       const inserted = this.db.insertFont({
@@ -77,19 +75,15 @@ export class FontProcessor {
       });
 
       if (inserted) {
-        await this.logger.success(`✅ Processed ${filename} → ${sanitizedFilename}`);
+        await this.logger.success(`✅ Kept ${filename} → ${sanitizedFilename}`);
         await this.logger.info(`   Original: ${fontPath}`);
         await this.logger.info(`   Checksum: ${checksum.substring(0, 16)}...`);
         
-        // Clean up temp file
-        await unlink(tempFilePath).catch(() => {});
-        
         return 'processed';
       } else {
-        await this.logger.warn(`⚠️  Failed to insert ${filename} into database (possible race condition)`);
+        await this.logger.warn(`⚠️  Database insert failed for ${filename} (race condition) - removing copy`);
         
-        // Clean up both files
-        await unlink(tempFilePath).catch(() => {});
+        // Clean up target file since we couldn't insert it
         await unlink(targetFilePath).catch(() => {});
         
         return 'duplicate';
@@ -98,8 +92,8 @@ export class FontProcessor {
     } catch (error) {
       await this.logger.error(`❌ Error processing ${filename}: ${error}`);
       
-      // Clean up temp file if it exists
-      await unlink(tempFilePath).catch(() => {});
+      // Clean up target file if it exists
+      await unlink(targetFilePath).catch(() => {});
       
       return 'error';
     }

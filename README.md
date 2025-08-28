@@ -4,12 +4,14 @@ A comprehensive TypeScript program built with Bun that automatically scans direc
 
 ## ✨ Features
 
+- **Streaming Processing**: Find → Copy → Checksum → Decide approach for immediate results
 - **Recursive Directory Scanning**: Scans all subdirectories starting from a specified root directory
 - **Duplicate Detection**: Uses SHA-256 checksums to identify and skip duplicate fonts
 - **Resumable Operation**: Can be safely interrupted and resumed without reprocessing files
 - **Progress Tracking**: Maintains scanning progress in SQLite database for resumability
 - **Comprehensive Logging**: Logs to both console and file with detailed progress information
-- **Batch Processing**: Processes files in configurable batches to avoid system overload
+- **Memory Efficient**: No temporary files, no large arrays - processes one file at a time
+- **Immediate Feedback**: See results as files are processed in real-time
 - **CLI Management**: Includes command-line tools for database management and statistics
 
 ## 🚀 Quick Start
@@ -34,6 +36,7 @@ const TARGET_DIRECTORY = "./jerrylum-fonts-collection";      // Where fonts will
 const DATABASE_PATH = "./fonts.db";                          // SQLite database file
 const LOG_PATH = "./font-collection.log";                   // Log file
 const BATCH_SIZE = 5;                                       // Files per batch
+const SKIP_DIRECTORY_ANALYSIS = true;                       // Skip upfront analysis for faster start
 ```
 
 ### Running the Program
@@ -94,12 +97,14 @@ bun run cli help
 - Tracks progress per directory in SQLite database
 - Can resume from interruption by skipping completed directories
 
-### 2. Processing Phase
-- Copies each font file to `/tmp` for checksum calculation
-- Calculates SHA-256 checksum of the file content
-- Checks database for existing fonts with same checksum or path
-- If unique, copies to target directory and records in database
-- If duplicate, skips and logs the duplicate detection
+### 2. Streaming Processing Phase
+- **Find one font file** during directory scanning
+- **Copy directly to target directory** (no temp files needed)
+- **Calculate checksum from target file**
+- **Check for duplicates** against database
+- **If duplicate: delete target file immediately**
+- **If unique: keep file and record in database**
+- **Repeat for next font found** (streaming approach)
 
 ### 3. Database Schema
 
@@ -162,6 +167,12 @@ Adjust `BATCH_SIZE` in `index.ts` based on your system:
 - Lower values (1-3): Better for slower systems or large files
 - Higher values (10-20): Faster processing on powerful systems
 
+### Skip Directory Analysis
+Set `SKIP_DIRECTORY_ANALYSIS = true` to skip upfront directory scanning:
+- **Recommended for old/slow drives**: Avoids long delays before copying starts
+- **Recommended for large directory structures**: Gets to actual font copying faster
+- **Trade-off**: No progress estimates, but much faster startup time
+
 ### Custom File Extensions
 Modify the `isFontFile()` function in `src/utils.ts` to support additional font formats:
 
@@ -174,10 +185,12 @@ export function isFontFile(filePath: string): boolean {
 
 ## 📈 Performance
 
-- Uses SQLite with proper indexing for fast duplicate detection
-- Batch processing prevents system overload
-- Atomic file operations for reliability
-- Memory-efficient streaming for large font files
+- **Streaming Architecture**: Processes files immediately as they're found
+- **Zero Memory Accumulation**: No large arrays or temporary files
+- **Immediate Results**: Start seeing fonts copied within seconds
+- **Perfect for Old Drives**: Optimized for slow/failing hardware
+- **SQLite Optimization**: Proper indexing for instant duplicate detection
+- **Atomic Operations**: Each file operation is isolated and safe
 
 ## 🐛 Troubleshooting
 
