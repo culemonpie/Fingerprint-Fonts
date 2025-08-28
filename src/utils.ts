@@ -17,6 +17,15 @@ export async function calculateFileChecksum(filePath: string): Promise<string> {
 }
 
 /**
+ * Calculate SHA-256 checksum from buffer
+ */
+export function calculateBufferChecksum(buffer: Buffer): string {
+  const hash = createHash('sha256');
+  hash.update(buffer);
+  return hash.digest('hex');
+}
+
+/**
  * Check if a file is a font file based on its extension
  */
 export function isFontFile(filePath: string): boolean {

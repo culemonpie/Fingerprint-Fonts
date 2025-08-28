@@ -1,6 +1,6 @@
-import { copyFile, mkdir, stat, unlink } from "fs/promises";
+import { copyFile, mkdir, stat, unlink, readFile } from "fs/promises";
 import path from "path";
-import { calculateFileChecksum, sanitizeFilename, formatFileSize } from "./utils.js";
+import { calculateFileChecksum, calculateBufferChecksum, sanitizeFilename, formatFileSize } from "./utils.js";
 import { Logger } from "./logger.js";
 import { FontDatabase } from "./database.js";
 
@@ -32,70 +32,75 @@ export class FontProcessor {
     }
   }
 
-  async processFont(fontPath: string): Promise<'processed' | 'skipped' | 'duplicate' | 'error'> {
+  async processFont(fontPath: string): Promise<string | null> {
     const filename = path.basename(fontPath);
     const sanitizedFilename = sanitizeFilename(filename);
-    const targetFilePath = path.join(this.targetDirectory, sanitizedFilename);
 
     try {
       // Check if we already processed this file by path
       if (this.db.fontExistsByPath(fontPath)) {
         await this.logger.info(`⏭️  Already processed: ${filename}`);
-        return 'skipped';
+        return null;
       }
+
+      // Step 1: Obtain file buffer and calculate checksum
+      const fileBuffer = await readFile(fontPath);
+      const checksum = calculateBufferChecksum(fileBuffer);
 
       // Get file size for logging
-      const stats = await stat(fontPath);
-      const fileSize = formatFileSize(stats.size);
-
+      const fileSize = formatFileSize(fileBuffer.length);
       await this.logger.progress(`🔄 Processing ${filename} (${fileSize})...`);
 
-      // Step 1: Ensure target directory exists
-      await this.ensureDirectoryExists(this.targetDirectory);
-
-      // Step 2: Copy directly to target directory
-      await copyFile(fontPath, targetFilePath);
-
-      // Step 3: Calculate checksum from target file
-      const checksum = await calculateFileChecksum(targetFilePath);
-
-      // Step 4: Check if font with this checksum already exists
+      // Step 2: Check if font with this checksum already exists
       if (this.db.fontExistsByChecksum(checksum)) {
-        await this.logger.info(`🔄 Duplicate found (checksum match): ${filename} - removing copy`);
-        // Delete the target file since it's a duplicate
-        await unlink(targetFilePath).catch(() => {});
-        return 'duplicate';
+        await this.logger.info(`🔄 Duplicate found (checksum match): ${filename}`);
+        return null;
       }
+
+      // Step 3: Determine target filename, handle filename collisions
+      let targetFilename = sanitizedFilename;
+      const existingFont = this.db.getFontByFilename(sanitizedFilename);
+      
+      if (existingFont && existingFont.checksum !== checksum) {
+        // Same filename but different checksum - add checksum prefix
+        const checksumPrefix = checksum.substring(0, 8);
+        const ext = path.extname(sanitizedFilename);
+        const nameWithoutExt = path.basename(sanitizedFilename, ext);
+        targetFilename = `${checksumPrefix}_${nameWithoutExt}${ext}`;
+        
+        await this.logger.info(`🔄 Filename collision detected, using checksum prefix: ${targetFilename}`);
+      }
+
+      const targetFilePath = path.join(this.targetDirectory, targetFilename);
+
+      // Step 4: Copy file to target directory
+      await copyFile(fontPath, targetFilePath);
 
       // Step 5: Insert into database
       const inserted = this.db.insertFont({
-        filename: sanitizedFilename,
+        filename: targetFilename,
         original_path: fontPath,
         checksum: checksum
       });
 
       if (inserted) {
-        await this.logger.success(`✅ Kept ${filename} → ${sanitizedFilename}`);
+        await this.logger.success(`✅ Kept ${filename} → ${targetFilename}`);
         await this.logger.info(`   Original: ${fontPath}`);
         await this.logger.info(`   Checksum: ${checksum.substring(0, 16)}...`);
         
-        return 'processed';
+        return targetFilename;
       } else {
         await this.logger.warn(`⚠️  Database insert failed for ${filename} (race condition) - removing copy`);
         
         // Clean up target file since we couldn't insert it
         await unlink(targetFilePath).catch(() => {});
         
-        return 'duplicate';
+        return null;
       }
 
     } catch (error) {
       await this.logger.error(`❌ Error processing ${filename}: ${error}`);
-      
-      // Clean up target file if it exists
-      await unlink(targetFilePath).catch(() => {});
-      
-      return 'error';
+      return null;
     }
   }
 
@@ -117,21 +122,14 @@ export class FontProcessor {
 
       const batchResults = await Promise.all(batchPromises);
 
-      // Update counters
+      // Update counters based on return values
       for (const batchResult of batchResults) {
-        switch (batchResult) {
-          case 'processed':
-            result.processed++;
-            break;
-          case 'skipped':
-            result.skipped++;
-            break;
-          case 'duplicate':
-            result.duplicates++;
-            break;
-          case 'error':
-            result.errors++;
-            break;
+        if (batchResult === null) {
+          // null means skipped, duplicate, or error (we can't distinguish, so count as skipped)
+          result.skipped++;
+        } else {
+          // string means successfully processed
+          result.processed++;
         }
       }
 
@@ -140,8 +138,7 @@ export class FontProcessor {
       const percentComplete = ((totalProcessed / fontPaths.length) * 100).toFixed(1);
       await this.logger.progress(
         `📊 Progress: ${totalProcessed}/${fontPaths.length} (${percentComplete}%) | ` +
-        `✅ ${result.processed} processed | ⏭️ ${result.skipped} skipped | ` +
-        `🔄 ${result.duplicates} duplicates | ❌ ${result.errors} errors`
+        `✅ ${result.processed} processed | ⏭️ ${result.skipped} skipped`
       );
 
       // Small delay between batches to prevent overwhelming the system
@@ -151,7 +148,7 @@ export class FontProcessor {
     }
 
     await this.logger.success(`🎉 Batch processing complete!`);
-    await this.logger.info(`📈 Final stats: ${result.processed} processed, ${result.skipped} skipped, ${result.duplicates} duplicates, ${result.errors} errors`);
+    await this.logger.info(`📈 Final stats: ${result.processed} processed, ${result.skipped} skipped`);
 
     return result;
   }

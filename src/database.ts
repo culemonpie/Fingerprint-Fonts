@@ -79,6 +79,11 @@ export class FontDatabase {
     return stmt.get(originalPath) !== null;
   }
 
+  getFontByFilename(filename: string): FontRecord | null {
+    const stmt = this.db.prepare("SELECT * FROM fonts WHERE filename = ?");
+    return stmt.get(filename) as FontRecord | null;
+  }
+
   getAllFonts(): FontRecord[] {
     const stmt = this.db.prepare("SELECT * FROM fonts ORDER BY created_at DESC");
     return stmt.all() as FontRecord[];
