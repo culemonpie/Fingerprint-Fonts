@@ -1,0 +1,23 @@
+{
+  "name": "fingerprint-fonts",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun run index.ts",
+    "dev": "bun --watch index.ts",
+    "check": "bun --bun tsc --noEmit",
+    "cli": "bun run src/cli.ts",
+    "stats": "bun run src/cli.ts stats",
+    "progress": "bun run src/cli.ts progress",
+    "search": "bun run src/cli.ts search",
+    "duplicates": "bun run src/cli.ts duplicates",
+    "reset": "bun run src/cli.ts reset"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}
