@@ -32,7 +32,7 @@ Edit the configuration constants in `index.ts`:
 
 ```typescript
 const SOURCE_DIRECTORY = "/Volumes/DESIGN/Jing Mac backup"; // Your source directory
-const TARGET_DIRECTORY = "./jerrylum-fonts-collection";      // Where fonts will be copied
+const TARGET_DIRECTORY = "./jerrylums-fonts-collection";      // Where fonts will be copied
 const DATABASE_PATH = "./fonts.db";                          // SQLite database file
 const LOG_PATH = "./font-collection.log";                   // Log file
 const BATCH_SIZE = 5;                                       // Files per batch
@@ -147,7 +147,7 @@ fingerprint-fonts/
 │   ├── processor.ts        # Font processing and copying
 │   ├── utils.ts            # Utility functions (checksum, etc.)
 │   └── cli.ts              # Command-line interface
-├── jerrylum-fonts-collection/ # Target directory for fonts
+├── jerrylums-fonts-collection/ # Target directory for fonts
 ├── fonts.db                # SQLite database (created automatically)
 ├── font-collection.log     # Log file (created automatically)
 └── package.json

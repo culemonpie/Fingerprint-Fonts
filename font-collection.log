@@ -2,7 +2,7 @@
 [2025-08-28T08:21:43.988Z] [INFO ] 🚀 Font Collection Program Started
 [2025-08-28T08:21:43.988Z] [INFO ] ================================================================================
 [2025-08-28T08:21:43.990Z] [INFO ] 📁 Source Directory: /Volumes/DESIGN/Jing Mac backup
-[2025-08-28T08:21:43.990Z] [INFO ] 📦 Target Directory: ./jerrylum-fonts-collection
+[2025-08-28T08:21:43.990Z] [INFO ] 📦 Target Directory: ./jerrylums-fonts-collection
 [2025-08-28T08:21:43.990Z] [INFO ] 🗄️  Database Path: ./fonts.db
 [2025-08-28T08:21:43.990Z] [INFO ] 📝 Log File: ./font-collection.log
 [2025-08-28T08:21:43.990Z] [INFO ] 📊 Current database contains 0 fonts
@@ -16546,14 +16546,14 @@
 [2025-08-28T08:44:19.610Z] [INFO ]    🔄 Duplicates: 0 fonts
 [2025-08-28T08:44:19.610Z] [INFO ]    ❌ Errors: 0 fonts
 [2025-08-28T08:44:19.610Z] [INFO ] 📈 Total fonts in database: 1862
-[2025-08-28T08:44:19.610Z] [INFO ] 📁 Fonts copied to: ./jerrylum-fonts-collection
+[2025-08-28T08:44:19.610Z] [INFO ] 📁 Fonts copied to: ./jerrylums-fonts-collection
 [2025-08-28T08:44:19.610Z] [INFO ] 🔒 Database connection closed.
 [2025-08-28T08:44:19.610Z] [INFO ] ================================================================================
 [2025-08-28T08:58:13.617Z] [INFO ] ================================================================================
 [2025-08-28T08:58:13.618Z] [INFO ] 🚀 Font Collection Program Started
 [2025-08-28T08:58:13.618Z] [INFO ] ================================================================================
 [2025-08-28T08:58:13.621Z] [INFO ] 📁 Source Directory: /Volumes/DESIGN/Olam Mac backup
-[2025-08-28T08:58:13.621Z] [INFO ] 📦 Target Directory: ./jerrylum-fonts-collection
+[2025-08-28T08:58:13.621Z] [INFO ] 📦 Target Directory: ./jerrylums-fonts-collection
 [2025-08-28T08:58:13.621Z] [INFO ] 🗄️  Database Path: ./fonts.db
 [2025-08-28T08:58:13.621Z] [INFO ] 📝 Log File: ./font-collection.log
 [2025-08-28T08:58:13.622Z] [INFO ] 📊 Current database contains 1862 fonts
@@ -17051,14 +17051,14 @@
 [2025-08-28T08:58:44.740Z] [INFO ]    🔄 Duplicates: 66 fonts
 [2025-08-28T08:58:44.740Z] [INFO ]    ❌ Errors: 0 fonts
 [2025-08-28T08:58:44.741Z] [INFO ] 📈 Total fonts in database: 1926
-[2025-08-28T08:58:44.741Z] [INFO ] 📁 Fonts copied to: ./jerrylum-fonts-collection
+[2025-08-28T08:58:44.741Z] [INFO ] 📁 Fonts copied to: ./jerrylums-fonts-collection
 [2025-08-28T08:58:44.741Z] [INFO ] 🔒 Database connection closed.
 [2025-08-28T08:58:44.741Z] [INFO ] ================================================================================
 [2025-08-28T09:02:31.031Z] [INFO ] ================================================================================
 [2025-08-28T09:02:31.032Z] [INFO ] 🚀 Font Collection Program Started
 [2025-08-28T09:02:31.032Z] [INFO ] ================================================================================
 [2025-08-28T09:02:31.032Z] [INFO ] 📁 Source Directory: /Volumes/FONT
-[2025-08-28T09:02:31.032Z] [INFO ] 📦 Target Directory: ./jerrylum-fonts-collection
+[2025-08-28T09:02:31.032Z] [INFO ] 📦 Target Directory: ./jerrylums-fonts-collection
 [2025-08-28T09:02:31.032Z] [INFO ] 🗄️  Database Path: ./fonts.db
 [2025-08-28T09:02:31.032Z] [INFO ] 📝 Log File: ./font-collection.log
 [2025-08-28T09:02:31.033Z] [INFO ] 📊 Current database contains 1926 fonts
@@ -65090,6 +65090,6 @@
 [2025-08-28T09:17:32.374Z] [INFO ]    🔄 Duplicates: 7562 fonts
 [2025-08-28T09:17:32.375Z] [INFO ]    ❌ Errors: 0 fonts
 [2025-08-28T09:17:32.375Z] [INFO ] 📈 Total fonts in database: 9575
-[2025-08-28T09:17:32.375Z] [INFO ] 📁 Fonts copied to: ./jerrylum-fonts-collection
+[2025-08-28T09:17:32.375Z] [INFO ] 📁 Fonts copied to: ./jerrylums-fonts-collection
 [2025-08-28T09:17:32.375Z] [INFO ] 🔒 Database connection closed.
 [2025-08-28T09:17:32.375Z] [INFO ] ================================================================================

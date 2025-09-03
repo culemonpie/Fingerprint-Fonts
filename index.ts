@@ -7,7 +7,7 @@ import path from "path";
 
 // Configuration
 const SOURCE_DIRECTORY = "/Volumes/FONT";
-const TARGET_DIRECTORY = "./jerrylum-fonts-collection";
+const TARGET_DIRECTORY = "./jerrylums-fonts-collection";
 const DATABASE_PATH = "./fonts.db";
 const LOG_PATH = "./font-collection.log";
 const BATCH_SIZE = 5; // Process 5 files at a time to avoid overwhelming the system
